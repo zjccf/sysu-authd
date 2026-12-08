@@ -6,9 +6,7 @@ PROJECT_DIR="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
 OUT_DIR="${OUT_DIR:-$PROJECT_DIR/dist/openwrt}"
 PKG_NAME="${PKG_NAME:-sysu-authd}"
 PKG_VERSION="${PKG_VERSION:-2.0}"
-PKG_RELEASE="${PKG_RELEASE:-1}"
-LUCI_PKG_NAME="${LUCI_PKG_NAME:-luci-app-sysu-authd}"
-LUCI_PKG_ARCH="all"
+PKG_RELEASE="${PKG_RELEASE:-2}"
 
 if [ -z "$SDK" ]; then
 	echo "usage: SDK=/path/to/openwrt-sdk $0" >&2
@@ -88,15 +86,11 @@ PATH="$TOOLCHAIN/bin:$PATH" STAGING_DIR="$SDK/staging_dir" "$STRIP" "$build_dir/
 
 ROOT="$build_dir/pkgroot"
 WORK="$build_dir/ipkbuild"
-LUCI_ROOT="$build_dir/luci-pkgroot"
-LUCI_WORK="$build_dir/luci-ipkbuild"
 IPK="$OUT_DIR/${PKG_NAME}_${PKG_VERSION}-${PKG_RELEASE}_${PKG_ARCH}.ipk"
-LUCI_IPK="$OUT_DIR/${LUCI_PKG_NAME}_${PKG_VERSION}-${PKG_RELEASE}_${LUCI_PKG_ARCH}.ipk"
 
 mkdir -p "$ROOT/usr/sbin" "$ROOT/etc/config" "$ROOT/etc/init.d" \
-	"$ROOT/usr/libexec/rpcd" "$WORK/control"
+	"$ROOT/usr/libexec/rpcd" "$ROOT/www" "$WORK/control"
 install -d -m 0700 "$ROOT/etc/sysu-authd"
-mkdir -p "$LUCI_ROOT/www" "$LUCI_WORK/control"
 
 install -m 0755 "$build_dir/sysu-authd" "$ROOT/usr/sbin/sysu-authd"
 install -m 0600 "$PROJECT_DIR/openwrt/files/etc/config/sysu-authd" \
@@ -106,23 +100,24 @@ install -m 0755 "$PROJECT_DIR/openwrt/files/etc/init.d/sysu-authd" \
 install -m 0755 "$PROJECT_DIR/openwrt/files/usr/libexec/rpcd/sysu-authd" \
 	"$ROOT/usr/libexec/rpcd/sysu-authd"
 
-cp -R "$PROJECT_DIR/openwrt/luci-app-sysu-authd/htdocs/." "$LUCI_ROOT/www/"
-cp -R "$PROJECT_DIR/openwrt/luci-app-sysu-authd/root/." "$LUCI_ROOT/"
+cp -R "$PROJECT_DIR/openwrt/luci-app-sysu-authd/htdocs/." "$ROOT/www/"
+cp -R "$PROJECT_DIR/openwrt/luci-app-sysu-authd/root/." "$ROOT/"
 
-DAEMON_SIZE="$(du -sk "$ROOT" | awk '{print $1}')"
-LUCI_SIZE="$(du -sk "$LUCI_ROOT" | awk '{print $1}')"
+PACKAGE_SIZE="$(du -sk "$ROOT" | awk '{print $1}')"
 
 cat > "$WORK/control/control" <<EOF_CONTROL
 Package: $PKG_NAME
 Version: $PKG_VERSION-$PKG_RELEASE
-Depends: libc, uci, ubus, netifd, jsonfilter, rpcd, jshn, coreutils-timeout, flock
+Depends: libc, uci, ubus, netifd, jsonfilter, rpcd, jshn, coreutils-timeout, flock, luci-base
+Conflicts: luci-app-sysu-authd
+Replaces: luci-app-sysu-authd
 Source: local
 SourceName: $PKG_NAME
 Section: net
 Architecture: $PKG_ARCH
-Installed-Size: $DAEMON_SIZE
+Installed-Size: $PACKAGE_SIZE
 Maintainer: sysu-authd project
-Description: SYSU Ruijie/OpenWrt auto authentication daemon
+Description: SYSU Ruijie/OpenWrt auto authentication with a LuCI web interface
 EOF_CONTROL
 
 cat > "$WORK/control/conffiles" <<'EOF_CONFFILES'
@@ -135,7 +130,11 @@ cat > "$WORK/control/postinst" <<'EOF_POSTINST'
 [ -s "${IPKG_INSTROOT}/lib/functions.sh" ] || exit 0
 . "${IPKG_INSTROOT}/lib/functions.sh"
 default_postinst "$0" "$@" || exit "$?"
-[ -n "${IPKG_INSTROOT}" ] || killall -HUP rpcd 2>/dev/null || true
+[ -n "${IPKG_INSTROOT}" ] || {
+	rm -f /tmp/luci-indexcache /tmp/luci-indexcache.*
+	rm -rf /tmp/luci-modulecache/
+	killall -HUP rpcd 2>/dev/null || true
+}
 exit 0
 EOF_POSTINST
 
@@ -147,36 +146,6 @@ default_prerm "$0" "$@"
 EOF_PRERM
 chmod 0755 "$WORK/control/postinst" "$WORK/control/prerm"
 
-cat > "$LUCI_WORK/control/control" <<EOF_CONTROL
-Package: $LUCI_PKG_NAME
-Version: $PKG_VERSION-$PKG_RELEASE
-Depends: sysu-authd, rpcd, luci-base
-Source: local
-SourceName: $LUCI_PKG_NAME
-Section: luci
-Architecture: $LUCI_PKG_ARCH
-Installed-Size: $LUCI_SIZE
-Maintainer: sysu-authd project
-Description: LuCI web interface for sysu-authd
-EOF_CONTROL
-
-cat > "$LUCI_WORK/control/postinst" <<'EOF_POSTINST'
-#!/bin/sh
-[ "${IPKG_NO_SCRIPT}" = 1 ] && exit 0
-[ -n "${IPKG_INSTROOT}" ] || {
-	rm -f /tmp/luci-indexcache
-	rm -rf /tmp/luci-modulecache/
-	killall -HUP rpcd 2>/dev/null || true
-}
-exit 0
-EOF_POSTINST
-chmod 0755 "$LUCI_WORK/control/postinst"
-
 build_ipk "$ROOT" "$WORK" "$IPK"
-build_ipk "$LUCI_ROOT" "$LUCI_WORK" "$LUCI_IPK"
-mv -f "$build_dir/sysu-authd" "$OUT_DIR/$PKG_NAME"
-
-file "$OUT_DIR/$PKG_NAME"
 file "$IPK"
-file "$LUCI_IPK"
-sha256sum "$OUT_DIR/$PKG_NAME" "$IPK" "$LUCI_IPK"
+sha256sum "$IPK"

@@ -192,7 +192,7 @@ return view.extend({
 			])
 		]);
 		var root = E('div', { 'class': 'sysu-status' }, [
-			E('link', { 'rel': 'stylesheet', 'href': L.resource('view/sysu-authd/status.css') }),
+			E('link', { 'rel': 'stylesheet', 'href': L.resource('view/network/sysu-authd/status.css') }),
 			E('div', { 'class': 'sysu-status__header' }, [
 				E('h2', _('SYSU Auth')),
 				E('a', { 'class': 'sysu-status__settings', 'href': L.url('admin/network/sysu-authd/config') },
