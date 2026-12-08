@@ -4,14 +4,13 @@
 #include "daemon.h"
 #include "log.h"
 #include "profile.h"
-#include "utils.h"
 
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
-static daemon_ctx_t *g_ctx;
+static volatile sig_atomic_t stop_requested;
 
 static void usage(FILE *out)
 {
@@ -28,8 +27,7 @@ static void usage(FILE *out)
 static void handle_signal(int signo)
 {
 	(void)signo;
-	if (g_ctx != NULL)
-		daemon_request_stop(g_ctx);
+	stop_requested = 1;
 }
 
 static int install_signal_handlers(void)
@@ -94,12 +92,8 @@ int main(int argc, char **argv)
 		return EXIT_FAILURE;
 	}
 	profile_apply_to_config(&profile, &cfg);
-	if (cfg.eapol_version >= 1U && cfg.eapol_version <= 2U)
-		profile.eapol_version = (uint8_t)cfg.eapol_version;
-	if (cfg.identity_format[0] != '\0')
-		(void)safe_strcpy(profile.identity_format,
-				  sizeof(profile.identity_format),
-				  cfg.identity_format);
+	if (cfg.enabled && config_validate(&cfg) != 0)
+		return EXIT_FAILURE;
 
 	log_init(cfg.log_level, foreground);
 
@@ -108,12 +102,10 @@ int main(int argc, char **argv)
 		return EXIT_FAILURE;
 	}
 
-	if (daemon_init(&ctx, &cfg, &profile, dry_run, foreground) != 0)
+	if (daemon_init(&ctx, &cfg, &profile, dry_run) != 0)
 		return EXIT_FAILURE;
 
-	g_ctx = &ctx;
-	rc = daemon_run(&ctx);
-	g_ctx = NULL;
+	rc = daemon_run(&ctx, &stop_requested);
 	daemon_cleanup(&ctx);
 
 	return rc == 0 ? EXIT_SUCCESS : EXIT_FAILURE;

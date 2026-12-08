@@ -40,6 +40,7 @@ static raw_packet_type_t packet_type_from_ll(int pkttype)
 int raw_socket_open(raw_socket_t *sock, const char *device)
 {
 	struct sockaddr_ll addr;
+	struct packet_mreq membership;
 	int fd;
 	unsigned int ifindex;
 
@@ -65,6 +66,17 @@ int raw_socket_open(raw_socket_t *sock, const char *device)
 	addr.sll_ifindex = (int)ifindex;
 
 	if (bind(fd, (struct sockaddr *)&addr, sizeof(addr)) != 0) {
+		close(fd);
+		return -1;
+	}
+
+	memset(&membership, 0, sizeof(membership));
+	membership.mr_ifindex = (int)ifindex;
+	membership.mr_type = PACKET_MR_MULTICAST;
+	membership.mr_alen = RAW_SOCKET_MAC_LEN;
+	memcpy(membership.mr_address, g_eapol_pae_group_addr, RAW_SOCKET_MAC_LEN);
+	if (setsockopt(fd, SOL_PACKET, PACKET_ADD_MEMBERSHIP, &membership,
+		       sizeof(membership)) != 0) {
 		close(fd);
 		return -1;
 	}
@@ -138,7 +150,7 @@ int raw_socket_recv_frame(raw_socket_t *sock, uint8_t *buf, size_t buf_len,
 		return -1;
 
 	memset(&addr, 0, sizeof(addr));
-	got = recvfrom(sock->fd, frame, sizeof(frame), MSG_DONTWAIT,
+	got = recvfrom(sock->fd, frame, sizeof(frame), MSG_DONTWAIT | MSG_TRUNC,
 		       (struct sockaddr *)&addr, &addr_len);
 	if (got < 0) {
 		if (errno == EAGAIN || errno == EWOULDBLOCK) {
@@ -148,7 +160,7 @@ int raw_socket_recv_frame(raw_socket_t *sock, uint8_t *buf, size_t buf_len,
 		return -1;
 	}
 
-	if (got < ETH_HLEN) {
+	if (got < ETH_HLEN || (size_t)got > sizeof(frame)) {
 		*out_len = 0;
 		return 0;
 	}

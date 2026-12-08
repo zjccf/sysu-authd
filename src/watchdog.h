@@ -3,8 +3,6 @@
 
 #include <stdbool.h>
 
-#include "config.h"
-
-int watchdog_check(const config_t *cfg, bool dry_run);
+bool watchdog_update(unsigned int *failed_checks, bool healthy);
 
 #endif

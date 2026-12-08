@@ -6,6 +6,7 @@
 
 #include "auth_backend.h"
 #include "config.h"
+#include "dhcp.h"
 #include "profile.h"
 
 typedef enum {
@@ -19,6 +20,7 @@ typedef enum {
 	STATE_ONLINE,
 	STATE_AUTH_FAILED,
 	STATE_RECOVERING,
+	STATE_FAILED,
 	STATE_STOPPED
 } auth_state_t;
 
@@ -41,8 +43,8 @@ typedef enum {
 } sm_event_t;
 
 typedef struct {
-	config_t *config;
-	profile_t *profile;
+	const config_t *config;
+	const profile_t *profile;
 	auth_backend_t *backend;
 	const char *password;
 	bool dry_run;
@@ -50,16 +52,22 @@ typedef struct {
 
 typedef struct {
 	auth_state_t state;
-	auth_state_t previous_state;
 	uint64_t entered_at_ms;
-	uint64_t auth_started_at_ms;
 	uint64_t retry_after_ms;
-	uint64_t dhcp_started_at_ms;
-	uint64_t last_online_check_ms;
+	uint64_t next_status_ms;
+	uint64_t next_link_sample_ms;
+	bool dhcp_action_complete;
 	bool dhcp_renew_requested;
+	bool backend_active;
+	bool link_up;
+	bool device_reported_missing;
+	unsigned int link_failures;
+	unsigned int health_failures;
 	uint64_t last_success_time;
 	unsigned int retry_count;
+	char device[SYSU_AUTHD_MAX_STR];
 	char last_error[SYSU_AUTHD_MAX_STR];
+	dhcp_client_t dhcp;
 	state_machine_deps_t deps;
 } state_machine_t;
 
@@ -68,6 +76,7 @@ const char *sm_event_to_string(sm_event_t event);
 
 void state_machine_init(state_machine_t *sm, const state_machine_deps_t *deps);
 void state_machine_stop(state_machine_t *sm);
+void state_machine_cleanup(state_machine_t *sm);
 int state_machine_dispatch(state_machine_t *sm, sm_event_t event);
 int state_machine_tick(state_machine_t *sm, uint64_t now_ms);
 bool state_machine_is_stopped(const state_machine_t *sm);

@@ -1,0 +1,17 @@
+{
+	"luci-app-sysu-authd": {
+		"description": "Grant access to sysu-authd status and configuration",
+		"read": {
+			"ubus": {
+				"sysu-authd": [ "status", "credentials" ]
+			},
+			"uci": [ "sysu-authd" ]
+		},
+		"write": {
+			"ubus": {
+				"sysu-authd": [ "start", "stop", "restart", "reconnect", "reload", "save_credentials" ]
+			},
+			"uci": [ "sysu-authd" ]
+		}
+	}
+}

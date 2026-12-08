@@ -2,20 +2,19 @@
 
 #include "utils.h"
 
-#include <errno.h>
+#include <net/if.h>
 #include <stdio.h>
-#include <string.h>
+#include <unistd.h>
 
-int netif_resolve_device(const char *interface, char *device, size_t device_len)
+int netif_resolve_device(const char *interface, const char *netifd_device,
+			 char *device, size_t device_len)
 {
-	if (device == NULL || device_len == 0)
-		return -1;
-	if (interface == NULL || *interface == '\0')
-		return safe_strcpy(device, device_len, "");
-
-	/* First-stage fallback: use interface name as device name. OpenWrt UCI
-	 * resolution is intentionally kept out of this portable module for now. */
-	return safe_strcpy(device, device_len, interface);
+	if (netifd_device != NULL && *netifd_device != '\0')
+		return safe_strcpy(device, device_len, netifd_device);
+	if (access("/etc/openwrt_release", F_OK) != 0 &&
+	    interface != NULL && if_nametoindex(interface) != 0)
+		return safe_strcpy(device, device_len, interface);
+	return -1;
 }
 
 bool netif_is_link_up(const char *device)
@@ -33,7 +32,7 @@ bool netif_is_link_up(const char *device)
 
 	fp = fopen(path, "r");
 	if (fp == NULL)
-		return errno == ENOENT ? false : false;
+		return false;
 
 	if (fgets(value, sizeof(value), fp) == NULL) {
 		fclose(fp);

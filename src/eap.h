@@ -24,6 +24,7 @@ typedef enum {
 typedef enum {
 	EAP_EVENT_NONE = 0,
 	EAP_EVENT_REQUEST_IDENTITY,
+	EAP_EVENT_REQUEST_NOTIFICATION,
 	EAP_EVENT_REQUEST_CHALLENGE,
 	EAP_EVENT_SUCCESS,
 	EAP_EVENT_FAILURE,
@@ -47,6 +48,10 @@ int eap_get_md5_challenge(const eap_packet_t *packet,
 			  const uint8_t **challenge, size_t *challenge_len);
 int eap_build_identity_response(uint8_t identifier, const char *identity,
 				uint8_t *buf, size_t buf_len, size_t *out_len);
+int eap_build_notification_response(uint8_t identifier, uint8_t *buf,
+				    size_t buf_len, size_t *out_len);
+int eap_build_nak_response(uint8_t identifier, uint8_t *buf, size_t buf_len,
+			   size_t *out_len);
 int eap_build_md5_challenge_response(uint8_t identifier, const char *password,
 				     const uint8_t *challenge, size_t challenge_len,
 				     const char *identity, uint8_t *buf,

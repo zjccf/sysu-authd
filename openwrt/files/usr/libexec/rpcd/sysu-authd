@@ -1,0 +1,276 @@
+#!/bin/sh
+
+. /usr/share/libubox/jshn.sh
+
+SERVICE_NAME=sysu-authd
+SERVICE="/etc/init.d/$SERVICE_NAME"
+TIMEOUT=/usr/bin/timeout
+STATUS_FILE="/var/run/sysu-authd.status"
+CREDENTIALS_FILE=/etc/sysu-authd/credentials
+
+service_enabled() {
+	case "$(uci -q get sysu-authd.main.enabled)" in
+		1|true|yes|on|enabled) return 0 ;;
+		*) return 1 ;;
+	esac
+}
+
+valid_username() {
+	local LC_ALL=C
+	case "$1" in
+		''|*[[:space:]]*) return 1 ;;
+	esac
+	[ "${#1}" -le 127 ]
+}
+
+emit_credentials() (
+	set +a
+	unset ignored_password
+	local configured=0 username='' password_file ignored_password
+
+	if [ -f "$CREDENTIALS_FILE" ]; then
+		if {
+			IFS= read -r username && IFS= read -r ignored_password &&
+				[ -n "$ignored_password" ]
+		} < "$CREDENTIALS_FILE" 2>/dev/null && valid_username "$username"; then
+			configured=1
+		fi
+		unset ignored_password
+	else
+		username="$(uci -q get sysu-authd.main.username)"
+		password_file="$(uci -q get sysu-authd.main.password_file)"
+		password_file="${password_file:-/etc/sysu-authd/password}"
+		if valid_username "$username" && [ -f "$password_file" ] &&
+		   [ -r "$password_file" ] && [ -s "$password_file" ]; then
+			configured=1
+		fi
+	fi
+
+	valid_username "$username" || username=''
+	json_init
+	json_add_boolean configured "$configured"
+	json_add_string username "$username"
+	json_dump
+)
+
+credential_result() {
+	json_init
+	json_add_boolean ok "$1"
+	json_add_boolean saved "$2"
+	json_add_string message "$3"
+	json_dump
+}
+
+write_credentials() (
+	local credential_dir="${CREDENTIALS_FILE%/*}"
+
+	# Keep the separate lock file across saves so atomic replacement does not change the lock inode.
+	if ! flock -n 9; then
+		credential_result 0 0 'Another credentials update is in progress. Try again.'
+		return
+	fi
+	if ! credential_tmp="$(mktemp "$credential_dir/.credentials.XXXXXX")"; then
+		credential_result 0 0 'Could not create the credentials file.'
+		return
+	fi
+	trap 'rm -f "$credential_tmp"' EXIT
+	trap 'exit 1' HUP INT TERM
+	if [ -d "$CREDENTIALS_FILE" ] ||
+	   ! printf '%s\n%s\n' "$credential_netid" "$credential_secret" > "$credential_tmp" ||
+	   ! mv -f "$credential_tmp" "$CREDENTIALS_FILE"; then
+		credential_result 0 0 'Could not write the credentials file.'
+		return
+	fi
+	unset credential_secret
+
+	if ! uci -q set 'sysu-authd.main.enabled=1' || ! uci -q commit sysu-authd; then
+		credential_result 0 1 'Credentials saved. Could not enable authentication in UCI.'
+	elif ! "$TIMEOUT" -k 1 2 "$SERVICE" enable 9>&- >/dev/null 2>&1; then
+		credential_result 0 1 'Credentials saved. Could not enable the service at boot.'
+	elif ! "$TIMEOUT" -k 1 5 "$SERVICE" restart 9>&- >/dev/null 2>&1; then
+		credential_result 0 1 'Credentials saved. Could not restart the service.'
+	else
+		credential_result 1 1 'Credentials saved. Connection requested.'
+	fi
+)
+
+save_credentials() (
+	set +a
+	unset credential_json credential_secret
+	local LC_ALL=C credential_json credential_netid credential_secret credential_type lock_file
+	local newline='
+' carriage_return
+
+	# jsonfilter prints decoded strings as C strings. Check the serialized object for
+	# escaped NUL before extracting fields and ignore escaped backslash pairs.
+	if ! credential_json="$(jsonfilter -q -e '@')" ||
+	   printf '%s' "$credential_json" | sed 's/\\\\//g' | grep -Fq '\u0000'; then
+		credential_result 0 0 'Invalid credentials request.'
+		return
+	fi
+
+	credential_type="$(printf '%s' "$credential_json" |
+		jsonfilter -q -t '@.username' -t '@.password')"
+	if [ "$credential_type" != "string${newline}string" ]; then
+		credential_result 0 0 'Both NetID and password are required.'
+		return
+	fi
+
+	# The sentinel keeps command substitution from deleting any user-supplied LF.
+	credential_netid="$(printf '%s' "$credential_json" | jsonfilter -q -e '@.username' && printf '.')"
+	credential_netid="${credential_netid%"$newline".}"
+	credential_secret="$(printf '%s' "$credential_json" | jsonfilter -q -e '@.password' && printf '.')"
+	credential_secret="${credential_secret%"$newline".}"
+	unset credential_json
+	carriage_return="$(printf '\r')"
+
+	if ! valid_username "$credential_netid"; then
+		credential_result 0 0 'NetID must be 1 to 127 bytes without whitespace.'
+		return
+	fi
+	case "$credential_secret" in
+		''|*"$newline"*|*"$carriage_return"*)
+			credential_result 0 0 'Password is required and must be a single line.'
+			return
+			;;
+	esac
+	if [ "${#credential_secret}" -gt 255 ]; then
+		credential_result 0 0 'Password must be at most 255 bytes.'
+		return
+	fi
+
+	umask 077
+	if ! mkdir -p "${CREDENTIALS_FILE%/*}"; then
+		credential_result 0 0 'Could not create the credentials directory.'
+		return
+	fi
+	lock_file="${CREDENTIALS_FILE%/*}/.credentials.lock"
+	write_credentials 9> "$lock_file" || credential_result 0 0 'Could not lock the credentials file.'
+)
+
+emit_fallback_status() {
+	local enabled=0
+
+	service_enabled && enabled=1
+	json_init
+	json_add_boolean enabled "$enabled"
+	json_add_string state "$1"
+	json_add_string interface ""
+	json_add_string device ""
+	json_add_string profile ""
+	json_add_string backend ""
+	json_add_int last_success_time 0
+	json_add_string last_error "$2"
+	json_add_int retry_count 0
+	json_add_string wan_ip ""
+	json_add_string gateway ""
+	json_add_string dns ""
+	json_add_boolean link_status 0
+	json_dump
+}
+
+emit_status() {
+	local services instance running pid snapshot snapshot_pid
+
+	if ! services="$(ubus -t 2 call service list '{"name":"sysu-authd"}')"; then
+		emit_fallback_status UNKNOWN 'could not query procd'
+		return
+	fi
+
+	instance='@["sysu-authd"].instances.main'
+	running="$(printf '%s' "$services" | jsonfilter -e "$instance.running")"
+	case "$running" in
+		true|1) ;;
+		*) emit_fallback_status STOPPED ''; return ;;
+	esac
+
+	pid="$(printf '%s' "$services" | jsonfilter -e "$instance.pid")"
+	if [ -n "$pid" ] && [ -r "$STATUS_FILE" ] && snapshot="$(cat "$STATUS_FILE")" &&
+	   json_load "$snapshot" 2>/dev/null && json_get_var snapshot_pid pid &&
+	   [ "$snapshot_pid" = "$pid" ]; then
+		printf '%s\n' "$snapshot"
+		return
+	fi
+
+	emit_fallback_status STARTING 'waiting for daemon status'
+}
+
+run_service_action() {
+	local action="$1"
+	local command="$action"
+	local rc=0
+	local message=''
+
+	[ "$action" = reconnect ] && command=restart
+	case "$command" in
+		start|restart)
+			if ! service_enabled; then
+				rc=1
+				message='service is disabled in UCI'
+			fi
+			;;
+	esac
+
+	if [ "$rc" -eq 0 ]; then
+		"$TIMEOUT" -k 1 5 "$SERVICE" "$command" >/dev/null 2>&1 || rc=$?
+	fi
+
+	json_init
+	if [ "$rc" -eq 0 ]; then
+		json_add_boolean ok 1
+	else
+		json_add_boolean ok 0
+	fi
+	json_add_string action "$action"
+	json_add_int code "$rc"
+	[ -n "$message" ] && json_add_string message "$message"
+	json_dump
+}
+
+case "$1" in
+	list)
+		json_init
+		json_add_object status
+		json_close_object
+		json_add_object credentials
+		json_close_object
+		json_add_object save_credentials
+		json_add_string username ''
+		json_add_string password ''
+		json_close_object
+		json_add_object start
+		json_close_object
+		json_add_object stop
+		json_close_object
+		json_add_object restart
+		json_close_object
+		json_add_object reconnect
+		json_close_object
+		json_add_object reload
+		json_close_object
+		json_dump
+		;;
+	call)
+		case "$2" in
+			status)
+				emit_status
+				;;
+			credentials)
+				emit_credentials
+				;;
+			save_credentials)
+				save_credentials
+				;;
+			start|stop|restart|reconnect|reload)
+				run_service_action "$2"
+				;;
+			*)
+				json_init
+				json_add_boolean ok 0
+				json_add_string error "unknown method"
+				json_dump
+				exit 1
+				;;
+		esac
+		;;
+esac

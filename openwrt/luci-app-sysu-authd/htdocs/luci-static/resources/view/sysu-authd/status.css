@@ -1,0 +1,351 @@
+.sysu-status {
+	--sysu-border: rgba(115, 129, 150, .3);
+	--sysu-surface: rgba(115, 129, 150, .05);
+	display: grid;
+	gap: 1rem;
+	max-width: 72rem;
+}
+
+.sysu-status [hidden],
+.sysu-status__feedback:empty,
+.sysu-status__freshness:empty {
+	display: none;
+}
+
+.sysu-status__header,
+.sysu-status__hero,
+.sysu-status__actions {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 1rem;
+}
+
+.sysu-status__header h2 {
+	margin: 0;
+	border: 0;
+}
+
+.sysu-status__settings {
+	border: 1px solid var(--sysu-border);
+	border-radius: .5rem;
+	color: inherit;
+	font-weight: 600;
+	padding: .45rem .8rem;
+	white-space: nowrap;
+}
+
+.sysu-status__settings:hover {
+	background: var(--sysu-surface);
+	text-decoration: none;
+}
+
+.sysu-status__account {
+	--sysu-accent: #a4d6ff;
+	min-width: 0;
+	padding: 1.25rem 1.5rem;
+	border: 1px solid var(--sysu-border);
+	border-radius: .75rem;
+	background: linear-gradient(115deg, rgba(33, 108, 163, .12), var(--sysu-surface));
+}
+
+.sysu-status__account--compact {
+	padding: .8rem 1.1rem;
+	background: var(--sysu-surface);
+}
+
+.sysu-status__account-header {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 1rem;
+}
+
+.sysu-status__account-header h3 {
+	margin: 0;
+	padding: 0;
+	border: 0;
+}
+
+.sysu-status__account-header p {
+	margin: .25rem 0 0;
+	overflow-wrap: anywhere;
+}
+
+.sysu-status__account-form {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+	align-items: end;
+	gap: .85rem;
+	margin: .9rem 0 0;
+}
+
+.sysu-status__account-field {
+	display: grid;
+	gap: .3rem;
+	font-weight: 600;
+}
+
+.sysu-status__account-field input {
+	box-sizing: border-box;
+	margin: 0;
+	width: 100%;
+	min-width: 0;
+	min-height: 2.5rem;
+	font: inherit;
+}
+
+.sysu-status__account-actions {
+	display: flex;
+	gap: .5rem;
+	flex-wrap: wrap;
+}
+
+.sysu-status__account-feedback {
+	margin: 0;
+	overflow-wrap: anywhere;
+}
+
+.sysu-status__account-feedback:not(:empty) {
+	margin-top: .75rem;
+}
+
+.sysu-status__hero {
+	--sysu-accent: #acbed5;
+	--sysu-glow: #234063;
+	background: radial-gradient(ellipse at 0% 0%, var(--sysu-glow), transparent 72%), #101c31;
+	color: #f4f7ff;
+	border-radius: .85rem;
+	padding: 1.6rem;
+	min-width: 0;
+}
+
+.sysu-status__hero[data-tone="online"] {
+	--sysu-accent: #7becc9;
+	--sysu-glow: #15474b;
+}
+
+.sysu-status__hero[data-tone="working"] {
+	--sysu-accent: #9bc9ff;
+	--sysu-glow: #23477a;
+}
+
+.sysu-status__hero[data-tone="warning"] {
+	--sysu-accent: #ffd487;
+	--sysu-glow: #50412f;
+}
+
+.sysu-status__hero[data-tone="error"] {
+	--sysu-accent: #ffb2ba;
+	--sysu-glow: #502f43;
+}
+
+.sysu-status__summary {
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+
+.sysu-status__hero h3 {
+	display: flex;
+	align-items: center;
+	gap: .7rem;
+	color: inherit;
+	font-size: 1.85rem;
+	line-height: 1.2;
+	border: 0;
+	margin: 0 0 .45rem;
+}
+
+.sysu-status__indicator {
+	flex: 0 0 .65rem;
+	height: .65rem;
+	border-radius: 50%;
+	background: var(--sysu-accent);
+	box-shadow: 0 0 0 .24rem rgba(255, 255, 255, .11);
+}
+
+.sysu-status__description {
+	margin: 0;
+	color: #c9d6eb;
+}
+
+.sysu-status__actions {
+	justify-content: flex-end;
+	flex-wrap: wrap;
+	gap: .5rem;
+}
+
+.sysu-status__button {
+	border: 1px solid #7084a0;
+	border-radius: .48rem;
+	background: #202e45;
+	color: #eff5ff;
+	padding: .55rem .8rem;
+	min-height: 2.5rem;
+	font: inherit;
+	font-weight: 600;
+	line-height: 1.3;
+	white-space: nowrap;
+}
+
+.sysu-status__button--primary {
+	border-color: var(--sysu-accent);
+	background: var(--sysu-accent);
+	color: #101c31;
+}
+
+.sysu-status__button:hover:not(:disabled) {
+	filter: brightness(1.13);
+}
+
+.sysu-status__button:disabled {
+	border-color: #4d5b72;
+	background: #1a263a;
+	color: #aab9cf;
+	cursor: default;
+}
+
+.sysu-status__settings:focus-visible,
+.sysu-status__button:focus-visible {
+	outline: 2px solid currentColor;
+	outline-offset: 3px;
+}
+
+.sysu-status__button:focus-visible {
+	outline-color: #f4f7ff;
+}
+
+.sysu-status__account .sysu-status__button:focus-visible {
+	outline-color: #2874a9;
+}
+
+.sysu-status__issue,
+.sysu-status__feedback {
+	margin: 0;
+	border: 1px solid var(--sysu-border);
+	border-radius: .55rem;
+	padding: .75rem 1rem;
+	overflow-wrap: anywhere;
+}
+
+.sysu-status__issue {
+	border-inline-start: .26rem solid #d88a43;
+	background: rgba(216, 138, 67, .09);
+}
+
+.sysu-status__issue p {
+	margin: .15rem 0 0;
+}
+
+.sysu-status__metrics,
+.sysu-status__panels {
+	display: grid;
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+	gap: .75rem;
+	margin: 0;
+}
+
+.sysu-status__panels {
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.sysu-status__panel,
+.sysu-status__metrics > .sysu-status__field {
+	min-width: 0;
+	border: 1px solid var(--sysu-border);
+	border-radius: .7rem;
+	background: var(--sysu-surface);
+	padding: 1rem 1.15rem;
+}
+
+.sysu-status__metrics dt,
+.sysu-status__freshness {
+	font-size: .88rem;
+	opacity: .8;
+}
+
+.sysu-status__metrics dd {
+	font-size: 1.14rem;
+	font-weight: 650;
+	margin-top: .28rem;
+}
+
+.sysu-status__field dd {
+	margin-inline: 0;
+	overflow-wrap: anywhere;
+}
+
+.sysu-status__value--technical {
+	font-family: ui-monospace, 'DejaVu Sans Mono', monospace;
+}
+
+.sysu-status__panel h3,
+.sysu-status__panel dl {
+	margin: 0;
+	border: 0;
+}
+
+.sysu-status__panel h3 {
+	padding: 0 0 .55rem;
+	font-size: 1.06rem;
+}
+
+.sysu-status__panel .sysu-status__field {
+	display: grid;
+	grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+	gap: .6rem;
+	align-items: baseline;
+	border-top: 1px solid var(--sysu-border);
+	padding: .45rem 0;
+}
+
+.sysu-status__panel .sysu-status__field:last-child {
+	padding-bottom: 0;
+}
+
+.sysu-status__panel dd {
+	text-align: end;
+}
+
+@media (max-width: 760px) {
+	.sysu-status__account-form {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+
+	.sysu-status__account-actions {
+		grid-column: 1 / -1;
+	}
+
+	.sysu-status__hero {
+		align-items: flex-start;
+		flex-direction: column;
+		padding: 1.2rem;
+	}
+
+	.sysu-status__actions {
+		justify-content: flex-start;
+	}
+}
+
+@media (max-width: 540px) {
+	.sysu-status__account-form {
+		grid-template-columns: 1fr;
+	}
+
+	.sysu-status__metrics {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+
+	.sysu-status__metrics > :last-child {
+		grid-column: 1 / -1;
+	}
+
+	.sysu-status__panels {
+		grid-template-columns: 1fr;
+	}
+
+	.sysu-status__panel,
+	.sysu-status__metrics > .sysu-status__field {
+		padding: .8rem;
+	}
+}

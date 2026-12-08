@@ -38,9 +38,6 @@ struct auth_backend {
 	void *ctx;
 	int (*init)(auth_backend_t *backend, const auth_backend_init_args_t *args);
 	int (*start)(auth_backend_t *backend);
-	auth_backend_event_t (*handle_packet)(auth_backend_t *backend,
-					      const uint8_t *packet,
-					      size_t packet_len);
 	auth_backend_event_t (*tick)(auth_backend_t *backend, uint64_t now_ms);
 	void (*stop)(auth_backend_t *backend);
 	auth_backend_status_t (*get_status)(auth_backend_t *backend);

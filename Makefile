@@ -27,6 +27,9 @@ SRCS := \
 
 OBJS := $(SRCS:$(SRC_DIR)/%.c=$(BUILD_DIR)/%.o)
 DEPS := $(OBJS:.o=.d)
+STATE_TEST := $(BUILD_DIR)/test-state-machine
+STATE_TEST_OBJS := $(BUILD_DIR)/tests/state_machine.o \
+	$(addprefix $(BUILD_DIR)/,state_machine.o watchdog.o utils.o log.o)
 
 CPPFLAGS ?=
 CFLAGS ?= -O2 -g
@@ -52,12 +55,27 @@ install: $(TARGET)
 uninstall:
 	rm -f $(DESTDIR)/usr/sbin/$(TARGET)
 
-check: all
-	printf 'secret\n' >/tmp/sysu-authd-password
-	chmod 0600 /tmp/sysu-authd-password
-	./$(TARGET) --config docs/example.conf --dry-run
+$(BUILD_DIR)/tests/%.o: tests/%.c
+	@mkdir -p $(dir $@)
+	$(CC) $(CPPFLAGS) $(CFLAGS) -I$(SRC_DIR) -c -o $@ $<
+
+$(STATE_TEST): $(STATE_TEST_OBJS)
+	$(CC) $(LDFLAGS) -o $@ $^ $(LDLIBS)
+
+check: all $(STATE_TEST)
+	$(STATE_TEST)
+	@set -eu; \
+	cfg=$$(mktemp); \
+	trap 'rm -f "$$cfg"' EXIT; \
+	printf '%s\n' 'profile=standard' 'identity_format="%u#campus" # "quoted" comment' 'tick_interval_msec=20' >"$$cfg"; \
+	output=$$("$(abspath $(TARGET))" --config "$$cfg" --dry-run 2>&1) || { printf '%s\n' "$$output" >&2; exit 1; }; \
+	printf '%s\n' "$$output"; \
+	printf '%s\n' "$$output" | grep -q 'backend=standard_eapol'; \
+	printf '%s\n' "$$output" | grep -q ' -> ONLINE'; \
+	printf '%s\n' 'tick_interval_msec=0' >>"$$cfg"; \
+	if "$(abspath $(TARGET))" --config "$$cfg" --dry-run; then echo 'invalid tick interval accepted' >&2; exit 1; fi
 
 clean:
 	rm -rf $(BUILD_DIR) $(TARGET)
 
--include $(DEPS)
+-include $(DEPS) $(BUILD_DIR)/tests/state_machine.d

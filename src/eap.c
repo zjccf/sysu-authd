@@ -1,6 +1,7 @@
 #include "eap.h"
 
 #include "md5.h"
+#include "utils.h"
 
 #include <arpa/inet.h>
 #include <stdbool.h>
@@ -17,6 +18,9 @@ int eap_parse(const uint8_t *buf, size_t len, eap_packet_t *packet)
 	memcpy(&nlen, buf + 2, sizeof(nlen));
 	plen = ntohs(nlen);
 	if (plen < EAP_HEADER_LEN || len < plen)
+		return -1;
+	if ((buf[0] == EAP_CODE_SUCCESS || buf[0] == EAP_CODE_FAILURE) &&
+	    plen != EAP_HEADER_LEN)
 		return -1;
 
 	memset(packet, 0, sizeof(*packet));
@@ -48,6 +52,8 @@ eap_event_t eap_classify(const eap_packet_t *packet)
 		return EAP_EVENT_UNSUPPORTED;
 	if (packet->type == EAP_TYPE_IDENTITY)
 		return EAP_EVENT_REQUEST_IDENTITY;
+	if (packet->type == EAP_TYPE_NOTIFICATION)
+		return EAP_EVENT_REQUEST_NOTIFICATION;
 	if (packet->type == EAP_TYPE_MD5_CHALLENGE)
 		return EAP_EVENT_REQUEST_CHALLENGE;
 
@@ -124,29 +130,58 @@ int eap_get_md5_challenge(const eap_packet_t *packet,
 	return 0;
 }
 
-int eap_build_identity_response(uint8_t identifier, const char *identity,
-				uint8_t *buf, size_t buf_len, size_t *out_len)
+static int build_response_header(uint8_t identifier, eap_type_t type,
+				 size_t data_len, uint8_t *buf, size_t buf_len,
+				 size_t *out_len)
 {
-	size_t identity_len;
-	size_t packet_len;
+	size_t packet_len = EAP_HEADER_LEN + 1U + data_len;
 	uint16_t nlen;
 
-	if (identity == NULL || buf == NULL || out_len == NULL)
-		return -1;
-
-	identity_len = strlen(identity);
-	packet_len = EAP_HEADER_LEN + 1U + identity_len;
-	if (identity_len > 1024U || buf_len < packet_len)
+	if (buf == NULL || out_len == NULL || buf_len < packet_len)
 		return -1;
 
 	buf[0] = EAP_CODE_RESPONSE;
 	buf[1] = identifier;
 	nlen = htons((uint16_t)packet_len);
 	memcpy(buf + 2, &nlen, sizeof(nlen));
-	buf[4] = EAP_TYPE_IDENTITY;
-	memcpy(buf + 5, identity, identity_len);
-
+	buf[4] = type;
 	*out_len = packet_len;
+	return 0;
+}
+
+int eap_build_identity_response(uint8_t identifier, const char *identity,
+				uint8_t *buf, size_t buf_len, size_t *out_len)
+{
+	size_t identity_len;
+
+	if (identity == NULL)
+		return -1;
+
+	identity_len = strlen(identity);
+	if (identity_len > 1024U ||
+	    build_response_header(identifier, EAP_TYPE_IDENTITY, identity_len,
+				  buf, buf_len, out_len) != 0)
+		return -1;
+
+	memcpy(buf + EAP_HEADER_LEN + 1U, identity, identity_len);
+	return 0;
+}
+
+int eap_build_notification_response(uint8_t identifier, uint8_t *buf,
+				    size_t buf_len, size_t *out_len)
+{
+	return build_response_header(identifier, EAP_TYPE_NOTIFICATION, 0,
+				     buf, buf_len, out_len);
+}
+
+int eap_build_nak_response(uint8_t identifier, uint8_t *buf, size_t buf_len,
+			   size_t *out_len)
+{
+	if (build_response_header(identifier, EAP_TYPE_NAK, 1, buf, buf_len,
+				  out_len) != 0)
+		return -1;
+
+	buf[EAP_HEADER_LEN + 1U] = EAP_TYPE_MD5_CHALLENGE;
 	return 0;
 }
 
@@ -159,19 +194,18 @@ int eap_build_md5_challenge_response(uint8_t identifier, const char *password,
 	uint8_t digest[MD5_DIGEST_LEN];
 	size_t password_len;
 	size_t identity_len;
-	size_t packet_len;
-	uint16_t nlen;
 
-	if (password == NULL || challenge == NULL || identity == NULL ||
-	    buf == NULL || out_len == NULL)
+	if (password == NULL || challenge == NULL || identity == NULL)
 		return -1;
 	if (challenge_len == 0 || challenge_len > 255U)
 		return -1;
 
 	password_len = strlen(password);
 	identity_len = strlen(identity);
-	packet_len = EAP_HEADER_LEN + 1U + 1U + EAP_MD5_VALUE_SIZE + identity_len;
-	if (identity_len > 1024U || buf_len < packet_len)
+	if (identity_len > 1024U ||
+	    build_response_header(identifier, EAP_TYPE_MD5_CHALLENGE,
+				  1U + EAP_MD5_VALUE_SIZE + identity_len,
+				  buf, buf_len, out_len) != 0)
 		return -1;
 
 	md5_init(&md5);
@@ -180,16 +214,10 @@ int eap_build_md5_challenge_response(uint8_t identifier, const char *password,
 	md5_update(&md5, challenge, challenge_len);
 	md5_final(&md5, digest);
 
-	buf[0] = EAP_CODE_RESPONSE;
-	buf[1] = identifier;
-	nlen = htons((uint16_t)packet_len);
-	memcpy(buf + 2, &nlen, sizeof(nlen));
-	buf[4] = EAP_TYPE_MD5_CHALLENGE;
 	buf[5] = EAP_MD5_VALUE_SIZE;
 	memcpy(buf + 6, digest, sizeof(digest));
 	memcpy(buf + 6 + sizeof(digest), identity, identity_len);
 
-	memset(digest, 0, sizeof(digest));
-	*out_len = packet_len;
+	clear_bytes(digest, sizeof(digest));
 	return 0;
 }

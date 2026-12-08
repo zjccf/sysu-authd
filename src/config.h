@@ -22,6 +22,7 @@ typedef struct {
 	char device[SYSU_AUTHD_MAX_STR];
 	char username[SYSU_AUTHD_MAX_STR];
 	char password_file[SYSU_AUTHD_MAX_PATH];
+	char credentials_file[SYSU_AUTHD_MAX_PATH];
 	char profile[SYSU_AUTHD_MAX_STR];
 	char auth_backend[SYSU_AUTHD_MAX_STR];
 	char identity_format[SYSU_AUTHD_MAX_STR];
@@ -40,7 +41,7 @@ typedef struct {
 
 void config_set_defaults(config_t *cfg);
 int config_load_file(config_t *cfg, const char *path);
-int config_read_password(const config_t *cfg, char *buf, size_t buf_len);
-void config_sanitize_for_log(config_t *cfg);
+int config_validate(const config_t *cfg);
+int config_read_credentials(config_t *cfg, char *password, size_t password_len);
 
 #endif

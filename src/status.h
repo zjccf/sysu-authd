@@ -10,10 +10,10 @@
 #define SYSU_AUTHD_STATUS_FILE "/var/run/sysu-authd.status"
 
 struct daemon_ctx;
-typedef struct daemon_ctx daemon_ctx_alias_t;
 
 typedef struct {
 	bool enabled;
+	long pid;
 	const char *state;
 	char interface[SYSU_AUTHD_MAX_STR];
 	char device[SYSU_AUTHD_MAX_STR];
@@ -28,7 +28,7 @@ typedef struct {
 	bool link_status;
 } status_snapshot_t;
 
-void status_collect(status_snapshot_t *snapshot, const void *daemon_ctx);
+void status_collect(status_snapshot_t *snapshot, const struct daemon_ctx *ctx);
 void status_log_debug(const status_snapshot_t *snapshot);
 int status_write_json(const status_snapshot_t *snapshot, const char *path);
 

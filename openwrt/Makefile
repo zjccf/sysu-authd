@@ -1,7 +1,7 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=sysu-authd
-PKG_VERSION:=0.1.0
+PKG_VERSION:=2.0
 PKG_RELEASE:=1
 
 PKG_BUILD_DIR:=$(BUILD_DIR)/$(PKG_NAME)-$(PKG_VERSION)
@@ -12,7 +12,7 @@ define Package/sysu-authd
   SECTION:=net
   CATEGORY:=Network
   TITLE:=SYSU Ruijie/OpenWrt auto authentication daemon
-  DEPENDS:=+libc
+  DEPENDS:=+libc +uci +ubus +netifd +jsonfilter +rpcd +jshn +coreutils-timeout +flock
 endef
 
 define Package/sysu-authd/description
@@ -21,7 +21,7 @@ define Package/sysu-authd/description
 endef
 
 define Build/Prepare
-	$(CP) $(TOPDIR)/../sysu-authd/* $(PKG_BUILD_DIR)/
+	$(CP) ./source/Makefile ./source/src $(PKG_BUILD_DIR)/
 endef
 
 define Build/Compile
@@ -29,7 +29,7 @@ define Build/Compile
 		CC="$(TARGET_CC)" \
 		AR="$(TARGET_AR)" \
 		CFLAGS="$(TARGET_CFLAGS)" \
-		LDFLAGS="$(TARGET_LDFLAGS)"
+		LDFLAGS="$(TARGET_LDFLAGS) -static-libgcc"
 endef
 
 define Package/sysu-authd/install
@@ -41,7 +41,11 @@ define Package/sysu-authd/install
 	$(INSTALL_BIN) ./files/etc/init.d/sysu-authd $(1)/etc/init.d/sysu-authd
 	$(INSTALL_DIR) $(1)/usr/libexec/rpcd
 	$(INSTALL_BIN) ./files/usr/libexec/rpcd/sysu-authd $(1)/usr/libexec/rpcd/sysu-authd
-	$(INSTALL_DIR) $(1)/etc/sysu-authd
+	$(INSTALL_DIR) -m 0700 $(1)/etc/sysu-authd
+endef
+
+define Package/sysu-authd/conffiles
+/etc/config/sysu-authd
 endef
 
 define Package/sysu-authd/postinst

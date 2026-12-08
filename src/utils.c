@@ -53,19 +53,21 @@ char *trim_ascii(char *s)
 	return s;
 }
 
-bool parse_bool(const char *value, bool fallback)
+int parse_bool(const char *value, bool *result)
 {
-	if (value == NULL)
-		return fallback;
 	if (strcmp(value, "1") == 0 || strcmp(value, "true") == 0 ||
 	    strcmp(value, "yes") == 0 || strcmp(value, "on") == 0 ||
-	    strcmp(value, "enabled") == 0)
-		return true;
+	    strcmp(value, "enabled") == 0) {
+		*result = true;
+		return 0;
+	}
 	if (strcmp(value, "0") == 0 || strcmp(value, "false") == 0 ||
 	    strcmp(value, "no") == 0 || strcmp(value, "off") == 0 ||
-	    strcmp(value, "disabled") == 0)
-		return false;
-	return fallback;
+	    strcmp(value, "disabled") == 0) {
+		*result = false;
+		return 0;
+	}
+	return -1;
 }
 
 int parse_int(const char *value, int fallback)
@@ -108,4 +110,12 @@ int safe_strcpy(char *dst, size_t dst_len, const char *src)
 const char *nonnull(const char *value)
 {
 	return value != NULL ? value : "";
+}
+
+void clear_bytes(void *buf, size_t len)
+{
+	volatile unsigned char *p = buf;
+
+	while (len-- > 0)
+		*p++ = 0;
 }

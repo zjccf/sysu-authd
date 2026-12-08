@@ -1,0 +1,110 @@
+#!/bin/sh /etc/rc.common
+
+START=95
+STOP=10
+USE_PROCD=1
+
+PROG=/usr/sbin/sysu-authd
+CONFIG_FILE=/var/run/sysu-authd.conf
+
+write_config_entries() {
+	local carriage_return escaped_value
+
+	carriage_return="$(printf '\r')"
+	while [ "$#" -gt 0 ]; do
+		case "$2" in
+			*'
+'*|*"$carriage_return"*)
+				printf 'sysu-authd: newline in UCI option %s\n' "$1" >&2
+				return 1
+				;;
+		esac
+		escaped_value="$(printf '%s\n' "$2" | sed 's/[\\"]/\\&/g')" || return 1
+		printf '%s="%s"\n' "$1" "$escaped_value" || return 1
+		shift 2
+	done
+}
+
+write_runtime_config() (
+	local section="$1"
+	local interface device username password_file profile auth_backend
+	local identity_format eapol_version logoff_on_stop reauth_enable
+	local dhcp_after_success healthcheck_enable retry_initial retry_max retry_forever
+	local log_level auth_timeout_sec dhcp_timeout_sec online_check_interval_sec
+	local tick_interval_msec
+
+	config_get interface "$section" interface "wan"
+	config_get device "$section" device ""
+	config_get username "$section" username ""
+	config_get password_file "$section" password_file "/etc/sysu-authd/password"
+	config_get profile "$section" profile "sysu_ruijie"
+	config_get auth_backend "$section" auth_backend ""
+	config_get identity_format "$section" identity_format "%u"
+	config_get eapol_version "$section" eapol_version "0"
+	config_get retry_initial "$section" retry_initial "3"
+	config_get retry_max "$section" retry_max "300"
+	config_get log_level "$section" log_level "info"
+	config_get auth_timeout_sec "$section" auth_timeout_sec "30"
+	config_get dhcp_timeout_sec "$section" dhcp_timeout_sec "30"
+	config_get online_check_interval_sec "$section" online_check_interval_sec "10"
+	config_get tick_interval_msec "$section" tick_interval_msec "250"
+
+	config_get dhcp_after_success "$section" dhcp_after_success 1
+	config_get healthcheck_enable "$section" healthcheck_enable 1
+	config_get logoff_on_stop "$section" logoff_on_stop 1
+	config_get reauth_enable "$section" reauth_enable 1
+	config_get retry_forever "$section" retry_forever 1
+
+	umask 077
+	tmp_file="$(mktemp "${CONFIG_FILE}.XXXXXX")" || exit 1
+	trap 'rm -f "$tmp_file"' EXIT
+	trap 'exit 1' HUP INT TERM
+	write_config_entries \
+		enabled 1 \
+		interface "$interface" \
+		device "$device" \
+		username "$username" \
+		password_file "$password_file" \
+		credentials_file /etc/sysu-authd/credentials \
+		profile "$profile" \
+		auth_backend "$auth_backend" \
+		identity_format "$identity_format" \
+		eapol_version "$eapol_version" \
+		dhcp_after_success "$dhcp_after_success" \
+		healthcheck_enable "$healthcheck_enable" \
+		logoff_on_stop "$logoff_on_stop" \
+		reauth_enable "$reauth_enable" \
+		retry_policy "initial:$retry_initial,max:$retry_max,forever:$retry_forever" \
+		log_level "$log_level" \
+		auth_timeout_sec "$auth_timeout_sec" \
+		dhcp_timeout_sec "$dhcp_timeout_sec" \
+		online_check_interval_sec "$online_check_interval_sec" \
+		tick_interval_msec "$tick_interval_msec" > "$tmp_file" || exit 1
+	mv -f "$tmp_file" "$CONFIG_FILE"
+)
+
+start_service() {
+	local enabled
+
+	config_load sysu-authd || return 1
+	config_get_bool enabled main enabled 0
+	[ "$enabled" -eq 1 ] || return 0
+
+	write_runtime_config main || return 1
+
+	procd_open_instance main
+	procd_set_param command "$PROG" --config "$CONFIG_FILE"
+	procd_set_param respawn 3600 5 5
+	procd_set_param file /etc/config/sysu-authd
+	procd_set_param stderr 1
+	procd_close_instance
+}
+
+reload_service() {
+	stop
+	start
+}
+
+service_triggers() {
+	procd_add_reload_trigger sysu-authd network
+}
